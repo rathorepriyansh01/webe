@@ -1,314 +1,297 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, Heart, ShoppingBag, User, X, Menu, ArrowRight } from 'lucide-react';
-import { useCart } from '../context/CartContext';
-import { useWishlist } from '../context/WishlistContext';
-import { products } from '../data/products';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import { Search, Heart, ShoppingBag, User, X, ArrowRight } from "lucide-react";
+import { useShop } from "../context/ShopContext";
 
-const Navbar = () => {
-  const { getCartItemsCount } = useCart();
-  const { wishlist } = useWishlist();
-  const navigate = useNavigate();
-
-  // Scroll tracking
-  const [showNavbar, setShowNavbar] = useState(true);
+export const Navbar = () => {
+  const { cart, wishlist, searchQuery, setSearchQuery, searchSuggestions, trendingSearches, products } = useShop();
+  const [showSearch, setShowSearch] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
   const [lastScrollY, setLastScrollY] = useState(0);
 
-  // States
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [suggestions, setSuggestions] = useState([]);
-  const [filteredProducts, setFilteredProducts] = useState([]);
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const searchInputRef = useRef(null);
+  // Total cart items count
+  const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
+  const wishlistCount = wishlist.length;
 
-  // Scroll Handler (hide on scroll down, show on scroll up)
+  // Scroll visibility logic: Hide on scroll down, show on scroll up
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
       if (currentScrollY > lastScrollY && currentScrollY > 80) {
-        setShowNavbar(false); // scrolling down
+        setIsVisible(false); // Scrolling down
       } else {
-        setShowNavbar(true); // scrolling up
+        setIsVisible(true);  // Scrolling up
       }
       setLastScrollY(currentScrollY);
     };
 
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, [lastScrollY]);
 
-  // Focus search input when open
+  // Close search/profile on page change
   useEffect(() => {
-    if (isSearchOpen && searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
-  }, [isSearchOpen]);
-
-  // Handle Search Input Changes
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSuggestions([]);
-      setFilteredProducts([]);
-      return;
-    }
-
-    const query = searchQuery.toLowerCase();
-    
-    // Generate suggestions based on matching keywords
-    const keywords = ["blazer", "watch", "shoes", "sneakers", "wallet", "sunglasses", "perfume", "scarf", "linen", "cashmere", "duffle"];
-    const matchedKeywords = keywords.filter(word => word.includes(query)).slice(0, 4);
-    setSuggestions(matchedKeywords);
-
-    // Filter products
-    const matchedProducts = products.filter(product =>
-      product.name.toLowerCase().includes(query) ||
-      product.category.toLowerCase().includes(query) ||
-      product.description.toLowerCase().includes(query)
-    ).slice(0, 4);
-    
-    setFilteredProducts(matchedProducts);
-  }, [searchQuery]);
+    setShowSearch(false);
+    setShowProfileDropdown(false);
+  }, [location]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      setIsSearchOpen(false);
-      navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchQuery('');
+      setShowSearch(false);
+      navigate(`/shop?search=${encodeURIComponent(searchQuery)}`);
     }
   };
 
-  const handleSuggestionClick = (keyword) => {
-    setIsSearchOpen(false);
-    navigate(`/shop?search=${encodeURIComponent(keyword)}`);
-    setSearchQuery('');
+  const handleSuggestionClick = (query) => {
+    setSearchQuery(query);
+    setShowSearch(false);
+    navigate(`/shop?search=${encodeURIComponent(query)}`);
   };
+
+  // Filter products for instant search preview (max 4 results)
+  const filteredPreview = searchQuery.trim()
+    ? products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 4)
+    : [];
 
   return (
     <>
-      <nav
-        className={`fixed inset-x-0 top-0 z-[100] transition-transform duration-300 h-20 flex items-center glass-nav ${
-          showNavbar ? 'translate-y-0' : '-translate-y-full'
-        }`}
+      <motion.header
+        initial={{ y: 0 }}
+        animate={{ y: isVisible ? 0 : -90 }}
+        transition={{ duration: 0.3, ease: "easeInOut" }}
+        className="fixed top-0 left-0 right-0 z-[100] h-20 glass-panel flex items-center justify-between px-6 md:px-12 border-b border-white/[0.05]"
       >
-        <div className="max-w-7xl w-full mx-auto px-6 flex items-center justify-between">
-          
-          {/* Mobile Menu Icon */}
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="md:hidden text-white hover:text-gold transition-colors duration-300"
-            aria-label="Toggle menu"
-          >
-            <Menu size={24} />
-          </button>
+        {/* Navigation Categories - Left */}
+        <nav className="hidden lg:flex items-center gap-8 text-xs uppercase tracking-[0.2em] text-white/70">
+          <Link to="/shop?category=Clothing" className="hover:text-luxury-gold transition-colors duration-200">Clothing</Link>
+          <Link to="/shop?category=Sneakers" className="hover:text-luxury-gold transition-colors duration-200">Footwear</Link>
+          <Link to="/shop?category=Watches" className="hover:text-luxury-gold transition-colors duration-200">Watches</Link>
+          <Link to="/shop?category=Accessories" className="hover:text-luxury-gold transition-colors duration-200">Accessories</Link>
+        </nav>
 
-          {/* Nav Links (Desktop) */}
-          <div className="hidden md:flex items-center gap-8 text-[11px] tracking-[0.25em] uppercase text-white/70">
-            <Link to="/shop" className="hover:text-gold transition-colors duration-300">Shop All</Link>
-            <Link to="/shop?category=Clothing" className="hover:text-gold transition-colors duration-300">Clothing</Link>
-            <Link to="/shop?category=Watches" className="hover:text-gold transition-colors duration-300">Watches</Link>
-            <Link to="/shop?category=Bags" className="hover:text-gold transition-colors duration-300">Bags</Link>
-          </div>
-
-          {/* Logo */}
-          <Link to="/" className="text-2xl font-serif tracking-[0.3em] font-semibold text-gold-gradient hover:opacity-90 transition-opacity">
-            AURA
+        {/* Logo - Center */}
+        <div className="absolute left-1/2 -translate-x-1/2">
+          <Link to="/" className="flex flex-col items-center">
+            <span className="font-display font-light text-2xl tracking-[0.4em] text-white uppercase pl-[0.4em] hover:text-luxury-gold transition-colors duration-300">
+              Aurum
+            </span>
           </Link>
-
-          {/* Right Side Icons */}
-          <div className="flex items-center gap-6 text-white/80">
-            {/* Search Toggle */}
-            <button
-              onClick={() => setIsSearchOpen(true)}
-              className="hover:text-gold transition-colors duration-300"
-              aria-label="Open search"
-            >
-              <Search size={20} />
-            </button>
-
-            {/* Wishlist Icon */}
-            <Link to="/wishlist" className="relative hover:text-gold transition-colors duration-300" aria-label="Wishlist">
-              <Heart size={20} />
-              {wishlist.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-gold text-black text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {wishlist.length}
-                </span>
-              )}
-            </Link>
-
-            {/* Cart Icon */}
-            <Link to="/cart" className="relative hover:text-gold transition-colors duration-300" aria-label="Shopping Cart">
-              <ShoppingBag size={20} />
-              {getCartItemsCount() > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-white text-black text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {getCartItemsCount()}
-                </span>
-              )}
-            </Link>
-
-            {/* Profile Icon */}
-            <Link to="/profile" className="hover:text-gold transition-colors duration-300" aria-label="Profile Dashboard">
-              <User size={20} />
-            </Link>
-          </div>
         </div>
 
-        {/* Mobile Navigation Drawer */}
-        <AnimatePresence>
-          {isMobileMenuOpen && (
-            <motion.div
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'tween', duration: 0.3 }}
-              className="fixed inset-y-0 left-0 w-80 bg-black border-r border-white/10 z-[110] p-8 flex flex-col justify-between md:hidden"
+        {/* Action Icons - Right */}
+        <div className="flex items-center gap-4 md:gap-6 ml-auto lg:ml-0">
+          {/* Search Button */}
+          <button
+            onClick={() => setShowSearch(true)}
+            className="text-white/80 hover:text-luxury-gold transition-colors duration-200 p-2"
+            aria-label="Open search drawer"
+          >
+            <Search className="w-5 h-5" />
+          </button>
+
+          {/* Profile Menu */}
+          <div className="relative">
+            <button
+              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+              className="text-white/80 hover:text-luxury-gold transition-colors duration-200 p-2 flex items-center"
+              aria-label="User profile options"
             >
-              <div>
-                <div className="flex items-center justify-between mb-12">
-                  <span className="font-serif tracking-[0.2em] text-gold text-xl">AURA</span>
-                  <button onClick={() => setIsMobileMenuOpen(false)} className="text-white hover:text-gold">
-                    <X size={20} />
+              <User className="w-5 h-5" />
+            </button>
+
+            {/* Profile Dropdown */}
+            <AnimatePresence>
+              {showProfileDropdown && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="absolute right-0 mt-3 w-56 bg-black/95 border border-white/10 rounded-sm py-2 px-1 backdrop-blur-xl z-[110]"
+                >
+                  <div className="px-4 py-2 border-b border-white/10 mb-2">
+                    <p className="text-xs text-white/50">Signed in as</p>
+                    <p className="text-xs font-semibold text-white truncate">Julian Vance</p>
+                  </div>
+                  <Link
+                    to="/profile"
+                    className="block px-4 py-2 text-xs text-white/70 hover:text-luxury-gold hover:bg-white/5 rounded-sm transition-all duration-200"
+                  >
+                    My Dashboard
+                  </Link>
+                  <Link
+                    to="/profile#orders"
+                    className="block px-4 py-2 text-xs text-white/70 hover:text-luxury-gold hover:bg-white/5 rounded-sm transition-all duration-200"
+                  >
+                    Order History
+                  </Link>
+                  <Link
+                    to="/wishlist"
+                    className="block px-4 py-2 text-xs text-white/70 hover:text-luxury-gold hover:bg-white/5 rounded-sm transition-all duration-200"
+                  >
+                    Wishlist ({wishlistCount})
+                  </Link>
+                  <hr className="border-white/10 my-2" />
+                  <button
+                    onClick={() => {
+                      alert("Simulated logout");
+                      setShowProfileDropdown(false);
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs text-red-400 hover:bg-white/5 rounded-sm transition-all duration-200"
+                  >
+                    Sign Out
                   </button>
-                </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
-                <div className="flex flex-col gap-6 text-sm tracking-[0.2em] uppercase text-white/80">
-                  <Link to="/shop" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-gold transition-colors">Shop All</Link>
-                  <Link to="/shop?category=Clothing" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-gold transition-colors">Clothing</Link>
-                  <Link to="/shop?category=Sneakers" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-gold transition-colors">Sneakers</Link>
-                  <Link to="/shop?category=Watches" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-gold transition-colors">Watches</Link>
-                  <Link to="/shop?category=Perfumes" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-gold transition-colors">Perfumes</Link>
-                </div>
-              </div>
+          {/* Wishlist Button */}
+          <Link
+            to="/wishlist"
+            className="text-white/80 hover:text-luxury-gold transition-colors duration-200 p-2 relative"
+            aria-label={`View wishlist, ${wishlistCount} items`}
+          >
+            <Heart className="w-5 h-5" />
+            {wishlistCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-luxury-gold text-black font-sans font-bold text-[9px] rounded-full flex items-center justify-center">
+                {wishlistCount}
+              </span>
+            )}
+          </Link>
 
-              <div className="border-t border-white/5 pt-6 text-[11px] tracking-wider text-white/40">
-                <p>© 2026 AURA ATELIER. INC.</p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </nav>
+          {/* Cart Button */}
+          <Link
+            to="/cart"
+            className="text-white/80 hover:text-luxury-gold transition-colors duration-200 p-2 relative"
+            aria-label={`View shopping cart, ${cartCount} items`}
+          >
+            <ShoppingBag className="w-5 h-5" />
+            {cartCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-white text-black font-sans font-bold text-[9px] rounded-full flex items-center justify-center">
+                {cartCount}
+              </span>
+            )}
+          </Link>
+        </div>
+      </motion.header>
 
-      {/* Advanced Full Screen Search Overlay */}
+      {/* Full-overlay Advanced Search Drawer */}
       <AnimatePresence>
-        {isSearchOpen && (
+        {showSearch && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/95 backdrop-blur-md z-[200] overflow-y-auto"
+            transition={{ duration: 0.3 }}
+            className="fixed inset-0 bg-black/95 z-[200] backdrop-blur-xl flex flex-col pt-24 px-6 md:px-24"
           >
-            <div className="max-w-4xl w-full mx-auto px-6 py-12 flex flex-col">
-              
-              {/* Search Header */}
-              <div className="flex justify-between items-center mb-16">
-                <span className="font-serif text-gold tracking-widest text-lg">SEARCH AURA</span>
-                <button
-                  onClick={() => {
-                    setIsSearchOpen(false);
-                    setSearchQuery('');
-                  }}
-                  className="w-10 h-10 flex items-center justify-center border border-white/10 hover:border-gold rounded-full text-white/60 hover:text-white transition-colors duration-300"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+            <div className="max-w-4xl mx-auto w-full">
+              {/* Close Button */}
+              <button
+                onClick={() => {
+                  setShowSearch(false);
+                  setSearchQuery("");
+                }}
+                className="absolute top-6 right-6 md:right-12 text-white/60 hover:text-white transition-colors duration-200 p-2 border border-white/10 rounded-full hover:bg-white/5"
+              >
+                <X className="w-6 h-6" />
+              </button>
 
               {/* Form Input */}
-              <form onSubmit={handleSearchSubmit} className="relative w-full border-b border-white/15 pb-4 mb-12">
+              <form onSubmit={handleSearchSubmit} className="relative border-b border-white/10 pb-4 flex items-center">
+                <Search className="w-6 h-6 text-luxury-gold mr-4" />
                 <input
-                  ref={searchInputRef}
                   type="text"
-                  placeholder="Enter keywords..."
+                  autoFocus
+                  placeholder="SEARCH THE ATELIER..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-transparent border-none text-white text-3xl font-serif focus:outline-none focus:ring-0 placeholder-white/20"
+                  className="w-full bg-transparent border-none text-white text-xl md:text-3xl font-display font-light uppercase tracking-wider focus:outline-none placeholder:text-white/20 pl-0"
                 />
-                <button type="submit" className="absolute right-0 bottom-4 text-white hover:text-gold transition-colors">
-                  <ArrowRight size={24} />
-                </button>
               </form>
 
-              {/* Search Suggestions & Trending */}
-              <div className="grid md:grid-cols-3 gap-10">
-                
-                {/* Suggestions / Trending */}
-                <div className="md:col-span-1">
-                  <h4 className="text-[10px] tracking-[0.25em] text-white/40 uppercase mb-4">Trending Searches</h4>
-                  <ul className="flex flex-col gap-3 text-sm text-white/70">
-                    {["Velvet Blazer", "Gold Watch", "Linen T-Shirt", "Duffle Bag", "Sunglasses"].map((keyword, idx) => (
-                      <li key={idx}>
+              {/* Suggestions Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mt-12">
+                {/* Trending and Suggestions */}
+                <div className="space-y-8">
+                  <div>
+                    <h4 className="text-[10px] uppercase tracking-[0.25em] text-luxury-gold mb-3 font-sans font-semibold">
+                      Trending Searches
+                    </h4>
+                    <div className="flex flex-col gap-2.5">
+                      {trendingSearches.map((term) => (
                         <button
-                          type="button"
-                          onClick={() => handleSuggestionClick(keyword)}
-                          className="hover:text-gold transition-colors duration-200 text-left"
+                          key={term}
+                          onClick={() => handleSuggestionClick(term)}
+                          className="text-left text-sm text-white/60 hover:text-white hover:underline transition-all duration-200 flex items-center justify-between group"
                         >
-                          {keyword}
+                          <span>{term}</span>
+                          <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all text-luxury-gold" />
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-
-                  {suggestions.length > 0 && (
-                    <div className="mt-8">
-                      <h4 className="text-[10px] tracking-[0.25em] text-white/40 uppercase mb-4">Keyword Matches</h4>
-                      <ul className="flex flex-col gap-3 text-sm text-white/70">
-                        {suggestions.map((word, idx) => (
-                          <li key={idx}>
-                            <button
-                              type="button"
-                              onClick={() => handleSuggestionClick(word)}
-                              className="hover:text-gold transition-colors duration-200 capitalize text-left"
-                            >
-                              {word}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
+                      ))}
                     </div>
-                  )}
-                </div>
+                  </div>
 
-                {/* Popular / Searched Products */}
-                <div className="md:col-span-2">
-                  <h4 className="text-[10px] tracking-[0.25em] text-white/40 uppercase mb-4">
-                    {searchQuery ? 'Matching Products' : 'Popular Products'}
-                  </h4>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    {(searchQuery ? filteredProducts : products.slice(0, 4)).map((product) => (
-                      <Link
-                        key={product.id}
-                        to={`/product/${product.id}`}
-                        onClick={() => {
-                          setIsSearchOpen(false);
-                          setSearchQuery('');
-                        }}
-                        className="flex gap-4 p-3 bg-white/3 border border-white/5 rounded-md hover:border-gold/40 transition-colors"
-                      >
-                        <img
-                          src={product.images[0]}
-                          alt={product.name}
-                          className="w-16 h-20 object-cover object-center rounded-sm bg-black"
-                        />
-                        <div className="flex flex-col justify-center text-left">
-                          <span className="text-[9px] uppercase tracking-widest text-white/40">{product.category}</span>
-                          <span className="text-sm font-medium line-clamp-1 text-white">{product.name}</span>
-                          <span className="text-xs text-gold font-mono mt-1">${product.price}</span>
-                        </div>
-                      </Link>
-                    ))}
-
-                    {searchQuery && filteredProducts.length === 0 && (
-                      <p className="text-sm text-white/40 col-span-2 py-4">No matching products found.</p>
-                    )}
+                  <div>
+                    <h4 className="text-[10px] uppercase tracking-[0.25em] text-luxury-gold mb-3 font-sans font-semibold">
+                      Popular Collections
+                    </h4>
+                    <div className="flex flex-wrap gap-2.5">
+                      {searchSuggestions.map((term) => (
+                        <button
+                          key={term}
+                          onClick={() => handleSuggestionClick(term)}
+                          className="bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-1.5 text-xs text-white/80 rounded-sm transition-all duration-200"
+                        >
+                          {term}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
+                {/* Instant Products Preview */}
+                <div>
+                  <h4 className="text-[10px] uppercase tracking-[0.25em] text-luxury-gold mb-4 font-sans font-semibold">
+                    Matching Creations ({filteredPreview.length})
+                  </h4>
+                  {searchQuery.trim() ? (
+                    filteredPreview.length > 0 ? (
+                      <div className="space-y-4">
+                        {filteredPreview.map((prod) => (
+                          <Link
+                            key={prod.id}
+                            to={`/product/${prod.id}`}
+                            onClick={() => setShowSearch(false)}
+                            className="flex gap-4 p-2 bg-white/5 hover:bg-white/10 border border-white/5 rounded-sm transition-all duration-300 group"
+                          >
+                            <img
+                              src={prod.images[0]}
+                              alt={prod.name}
+                              className="w-14 h-18 object-cover rounded-sm border border-white/10 group-hover:scale-105 transition-transform"
+                            />
+                            <div className="flex flex-col justify-center">
+                              <span className="text-[9px] uppercase tracking-wider text-luxury-gold font-sans">{prod.category}</span>
+                              <span className="text-xs font-semibold text-white group-hover:text-luxury-gold transition-colors">{prod.name}</span>
+                              <span className="text-xs text-white/50 mt-1">${prod.price}</span>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-white/40 italic">No exact matches found. Press Enter to search catalog.</p>
+                    )
+                  ) : (
+                    <p className="text-sm text-white/30 italic">Type a keyword to see instant collections...</p>
+                  )}
+                </div>
               </div>
-
             </div>
           </motion.div>
         )}
@@ -316,5 +299,3 @@ const Navbar = () => {
     </>
   );
 };
-
-export default Navbar;

@@ -1,358 +1,325 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Heart, ShoppingBag, Star, Shield, RotateCcw, Truck, Minus, Plus } from 'lucide-react';
-import { products } from '../data/products';
-import { useCart } from '../context/CartContext';
-import { useWishlist } from '../context/WishlistContext';
-import ProductCard from '../components/ui/ProductCard';
+import React, { useState, useEffect } from "react";
+import { useParams, Link } from "react-router-dom";
+import { Star, Heart, ArrowLeft, ShieldCheck, RefreshCw, Sparkles } from "lucide-react";
+import { useShop } from "../context/ShopContext";
+import { ReviewSection } from "../components/ReviewSection";
+import { ProductCard } from "../components/ProductCard";
+import { ProductDetailSkeleton } from "../components/SkeletonLoader";
 
-const ProductDetails = () => {
+export const ProductDetails = () => {
   const { id } = useParams();
-  const { addToCart } = useCart();
-  const { toggleWishlist, isInWishlist } = useWishlist();
+  const { products, addToCart, toggleWishlist, isInWishlist } = useShop();
 
-  // Find current product
-  const product = products.find((p) => p.id === parseInt(id));
+  const [product, setProduct] = useState(null);
+  const [activeImage, setActiveImage] = useState("");
+  const [selectedSize, setSelectedSize] = useState("");
+  const [selectedColor, setSelectedColor] = useState(null);
+  const [zoomStyle, setZoomStyle] = useState({ display: "none" });
+  const [zoomBackground, setZoomBackground] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Find product based on url id
+    setIsLoading(true);
+    const foundProduct = products.find(p => p.id === id);
+    if (foundProduct) {
+      setProduct(foundProduct);
+      setActiveImage(foundProduct.images[0]);
+      setSelectedSize(foundProduct.sizes[0]);
+      setSelectedColor(foundProduct.colors[0]);
+    }
+    const timer = setTimeout(() => setIsLoading(false), 800);
+    return () => clearTimeout(timer);
+  }, [id, products]);
+
+  if (isLoading) {
+    return (
+      <div className="pt-28 pb-24 px-6 md:px-12 max-w-7xl mx-auto min-h-screen">
+        <ProductDetailSkeleton />
+      </div>
+    );
+  }
 
   if (!product) {
     return (
-      <div className="bg-black text-white min-h-screen pt-32 pb-20 flex flex-col items-center justify-center text-center px-6">
-        <h1 className="font-serif text-3xl mb-4">Product Not Found</h1>
-        <p className="text-white/50 mb-8">The luxury item you are looking for does not exist or has been archived.</p>
-        <Link to="/shop" className="bg-white text-black font-semibold tracking-wider text-xs uppercase py-3 px-8 rounded-sm hover:bg-gold hover:text-black transition-colors">
-          Back to Shop
+      <div className="pt-28 pb-24 px-6 text-center max-w-7xl mx-auto flex flex-col items-center justify-center min-h-screen">
+        <h2 className="text-2xl font-display uppercase tracking-widest text-white">Creation Not Found</h2>
+        <p className="text-xs text-white/50 mt-2 font-sans mb-6">The requested luxury design could not be found in our database.</p>
+        <Link to="/shop" className="px-6 py-2.5 bg-white text-black text-xs font-sans tracking-widest uppercase hover:bg-luxury-gold font-semibold">
+          Return To Catalog
         </Link>
       </div>
     );
   }
 
-  // State
-  const [activeImage, setActiveImage] = useState(product.images[0]);
-  const [selectedColor, setSelectedColor] = useState(product.colors[0]);
-  const [selectedSize, setSelectedSize] = useState(product.sizes[0]);
-  const [quantity, setQuantity] = useState(1);
-  
-  // Interactive Magnifier Zoom State
-  const [zoomStyle, setZoomStyle] = useState({ display: 'none' });
+  const discountedPrice = product.discount
+    ? Math.round(product.price - (product.price * product.discount) / 100)
+    : product.price;
 
-  // Reset states on product change
-  useEffect(() => {
-    setActiveImage(product.images[0]);
-    setSelectedColor(product.colors[0]);
-    setSelectedSize(product.sizes[0]);
-    setQuantity(1);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [id, product]);
+  const favorited = isInWishlist(product.id);
 
-  const discountPrice = product.price * (1 - (product.discount || 0) / 100);
-  const isSaved = isInWishlist(product.id);
-
-  // Filter Related Products (same category, exclude current)
-  const relatedProducts = products
-    .filter((p) => p.category === product.category && p.id !== product.id)
-    .slice(0, 4);
-
-  // Handle Magnifier Hover Effect
+  // Zoom Effect Logic (cursor tracking)
   const handleMouseMove = (e) => {
     const { left, top, width, height } = e.target.getBoundingClientRect();
-    const x = ((e.clientX - left) / width) * 100;
-    const y = ((e.clientY - top) / height) * 100;
+    const x = ((e.pageX - left - window.scrollX) / width) * 100;
+    const y = ((e.pageY - top - window.scrollY) / height) * 100;
     setZoomStyle({
-      display: 'block',
-      backgroundImage: `url(${activeImage})`,
-      backgroundPosition: `${x}% ${y}%`,
-      backgroundSize: '250%',
+      display: "block",
+      backgroundPosition: `${x}% ${y}%`
     });
+    setZoomBackground(activeImage);
   };
 
   const handleMouseLeave = () => {
-    setZoomStyle({ display: 'none' });
+    setZoomStyle({ display: "none" });
   };
 
-  const handleAddToCart = () => {
-    addToCart(product, selectedColor, selectedSize, quantity);
+  const handleAddToBag = () => {
+    addToCart(product, 1, selectedSize, selectedColor.name);
+    alert(`Added ${product.name} (${selectedSize}) to Shopping Bag.`);
   };
+
+  // Get up to 4 related products (excluding current one)
+  const relatedProducts = products
+    .filter(p => p.category === product.category && p.id !== product.id)
+    .slice(0, 4);
+
+  // Fallback to general products if category-specific is empty
+  const recommendedProducts = relatedProducts.length > 0 
+    ? relatedProducts 
+    : products.filter(p => p.id !== product.id).slice(0, 4);
 
   return (
-    <div className="bg-black text-white min-h-screen pt-28 pb-20 px-6">
-      <div className="max-w-7xl mx-auto">
-        
-        {/* Navigation Breadcrumbs */}
-        <div className="text-left text-[10px] tracking-widest text-white/40 uppercase mb-8 flex items-center gap-2">
-          <Link to="/" className="hover:text-white transition-colors">AURA</Link>
-          <span>/</span>
-          <Link to="/shop" className="hover:text-white transition-colors">SHOP</Link>
-          <span>/</span>
-          <Link to={`/shop?category=${product.category}`} className="hover:text-white transition-colors">{product.category}</Link>
-          <span>/</span>
-          <span className="text-white/60">{product.name}</span>
-        </div>
+    <div className="pt-28 pb-24 px-6 md:px-12 max-w-7xl mx-auto flex flex-col min-h-screen">
+      {/* Back to Shop Link */}
+      <div className="mb-8">
+        <Link to="/shop" className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-white/50 hover:text-luxury-gold transition-colors font-sans">
+          <ArrowLeft className="w-4 h-4" />
+          Back To Catalog
+        </Link>
+      </div>
 
-        {/* Main Product Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-20">
-          
-          {/* Column 1: Image Gallery */}
-          <div className="flex flex-col gap-4">
-            
-            {/* Main Active Image with Zoom effect */}
-            <div
-              className="relative w-full aspect-[3/4] overflow-hidden bg-charcoal/30 border border-white/5 rounded-md cursor-zoom-in"
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
+        {/* LEFT COLUMN: Gallery & Magnifier */}
+        <div className="lg:col-span-7 flex flex-col md:flex-row-reverse gap-4">
+          {/* Main Display Window */}
+          <div className="relative flex-grow aspect-[4/5] bg-white/[0.02] border border-white/10 rounded-sm overflow-hidden group">
+            <img
+              src={activeImage}
+              alt={product.name}
               onMouseMove={handleMouseMove}
               onMouseLeave={handleMouseLeave}
-            >
-              <img
-                src={activeImage}
-                alt={product.name}
-                className="w-full h-full object-cover object-center"
-              />
-              
-              {/* Lens / Zoom Viewport */}
-              <div
-                style={zoomStyle}
-                className="absolute inset-0 pointer-events-none hidden bg-no-repeat"
-              />
-
-              {product.discount > 0 && (
-                <div className="absolute top-4 left-4 z-10 bg-gold text-black text-[10px] tracking-widest uppercase font-bold py-1 px-3 rounded-sm">
-                  -{product.discount}% OFF
-                </div>
-              )}
-            </div>
-
-            {/* Thumbnail Gallery */}
-            <div className="grid grid-cols-3 gap-4">
-              {product.images.map((img, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setActiveImage(img)}
-                  className={`aspect-[3/4] overflow-hidden rounded-md border bg-charcoal/20 transition-all duration-300 ${
-                    activeImage === img ? 'border-gold' : 'border-white/5 hover:border-white/20'
-                  }`}
-                  aria-label={`View thumbnail image ${idx + 1}`}
-                >
-                  <img
-                    src={img}
-                    alt={`${product.name} thumbnail ${idx + 1}`}
-                    className="w-full h-full object-cover object-center"
-                  />
-                </button>
-              ))}
-            </div>
+              className="w-full h-full object-cover object-center cursor-zoom-in group-hover:opacity-0 transition-opacity duration-300"
+            />
+            {/* Magnifying glass overlay display (scales background image) */}
+            <div
+              className="absolute inset-0 pointer-events-none hidden bg-no-repeat bg-[length:250%_250%] transition-[background-position] duration-75"
+              style={{
+                ...zoomStyle,
+                backgroundImage: `url(${zoomBackground})`
+              }}
+            ></div>
           </div>
 
-          {/* Column 2: Information Panel */}
-          <div className="text-left flex flex-col gap-6">
-            
-            {/* Header info */}
-            <div>
-              <span className="text-gold tracking-[0.2em] text-[10px] uppercase font-bold">{product.category}</span>
-              <h1 className="font-serif text-3xl md:text-4xl mt-1 mb-3">{product.name}</h1>
-              
-              <div className="flex items-center gap-6">
-                {/* Star Ratings */}
-                <div className="flex items-center gap-1.5">
-                  <div className="flex text-gold">
-                    <Star size={14} className="fill-gold" />
-                  </div>
-                  <span className="text-sm font-semibold">{product.rating}</span>
-                  <span className="text-xs text-white/40">({product.reviewsCount} reviews)</span>
-                </div>
+          {/* Thumbnails Sidebar */}
+          <div className="flex md:flex-col gap-3 shrink-0">
+            {product.images.map((img, i) => (
+              <button
+                key={i}
+                onClick={() => setActiveImage(img)}
+                className={`w-18 h-22 md:w-20 md:h-26 border rounded-sm overflow-hidden bg-white/[0.02] transition-all duration-300 ${
+                  activeImage === img
+                    ? "border-luxury-gold scale-105"
+                    : "border-white/10 hover:border-white/30"
+                }`}
+              >
+                <img src={img} alt={`${product.name} view ${i + 1}`} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
 
-                {/* Stock Tag */}
-                <span className={`text-[10px] tracking-widest uppercase font-bold px-2 py-0.5 rounded ${
-                  product.availability === 'In Stock' ? 'bg-green-950 text-green-400' : 'bg-red-950/50 text-red-400 border border-red-900/30'
-                }`}>
-                  {product.availability}
-                </span>
-              </div>
-            </div>
-
-            {/* Pricing Section */}
-            <div className="flex items-baseline gap-3 border-y border-white/5 py-4">
-              {product.discount > 0 ? (
-                <>
-                  <span className="text-gold font-bold font-mono text-2xl">${discountPrice.toFixed(2)}</span>
-                  <span className="text-white/40 line-through font-mono text-sm">${product.price.toFixed(2)}</span>
-                </>
-              ) : (
-                <span className="text-white font-bold font-mono text-2xl">${product.price.toFixed(2)}</span>
-              )}
-            </div>
-
-            {/* Description */}
-            <p className="text-sm text-white/60 leading-relaxed">{product.description}</p>
-
-            {/* Color Swatch Selection */}
-            <div>
-              <h4 className="text-[10px] tracking-[0.25em] text-white/40 uppercase font-bold mb-3">
-                Selected Color: <span className="text-white capitalize">{product.colorNames?.[product.colors.indexOf(selectedColor)] || ''}</span>
-              </h4>
-              <div className="flex gap-3">
-                {product.colors.map((color, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setSelectedColor(color)}
-                    style={{ backgroundColor: color }}
-                    className={`w-8 h-8 rounded-full border transition-all duration-300 ${
-                      selectedColor === color ? 'ring-2 ring-gold border-black' : 'border-white/20 hover:scale-105'
-                    }`}
-                    aria-label={`Select color: ${product.colorNames?.[idx] || color}`}
+        {/* RIGHT COLUMN: Buying Details */}
+        <div className="lg:col-span-5 flex flex-col space-y-6">
+          <div>
+            {/* Category tag */}
+            <span className="text-xs text-luxury-gold uppercase tracking-[0.25em] font-sans font-semibold">
+              {product.category}
+            </span>
+            {/* Product Title */}
+            <h1 className="text-3xl md:text-4xl font-display font-light uppercase tracking-wider mt-2 text-white">
+              {product.name}
+            </h1>
+            {/* Rating Stars Summary */}
+            <div className="flex items-center gap-3 mt-3">
+              <div className="flex gap-0.5 text-luxury-gold">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-3.5 h-3.5 ${i < Math.round(product.rating) ? "fill-luxury-gold" : "text-white/20"}`}
                   />
                 ))}
               </div>
+              <span className="text-xs text-white/50 font-sans mt-0.5">({product.reviewsCount || product.reviews.length} reviews)</span>
             </div>
+          </div>
 
-            {/* Sizing Selection */}
-            {product.sizes && product.sizes[0] !== 'One Size' && (
-              <div>
-                <h4 className="text-[10px] tracking-[0.25em] text-white/40 uppercase font-bold mb-3">Select Size</h4>
-                <div className="flex gap-2 flex-wrap">
-                  {product.sizes.map((size) => (
-                    <button
-                      key={size}
-                      onClick={() => setSelectedSize(size)}
-                      className={`min-w-[44px] h-11 border text-xs font-semibold tracking-wider flex items-center justify-center px-3 rounded-sm transition-all duration-300 ${
-                        selectedSize === size
-                          ? 'border-gold text-gold bg-gold/5 font-bold'
-                          : 'border-white/10 text-white/70 hover:border-white/30'
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-              </div>
+          {/* Pricing */}
+          <div className="flex items-baseline gap-3">
+            {product.discount > 0 ? (
+              <>
+                <span className="text-2xl font-semibold text-white font-sans">${discountedPrice}</span>
+                <span className="text-sm text-white/40 line-through font-sans">${product.price}</span>
+                <span className="text-[10px] bg-luxury-gold text-black px-2 py-0.5 uppercase tracking-wider font-bold rounded-sm ml-2">
+                  Save {product.discount}%
+                </span>
+              </>
+            ) : (
+              <span className="text-2xl font-semibold text-white font-sans">${product.price}</span>
             )}
+          </div>
 
-            {/* Quantity Selector & ATC Controls */}
-            <div className="flex gap-4 items-center pt-2">
-              <div className="flex items-center border border-white/10 rounded-sm">
-                <button
-                  onClick={() => setQuantity(prev => Math.max(1, prev - 1))}
-                  className="w-11 h-11 flex items-center justify-center text-white/60 hover:text-white transition-colors"
-                  aria-label="Decrease quantity"
-                >
-                  <Minus size={14} />
-                </button>
-                <span className="w-10 text-center font-mono text-sm">{quantity}</span>
-                <button
-                  onClick={() => setQuantity(prev => prev + 1)}
-                  className="w-11 h-11 flex items-center justify-center text-white/60 hover:text-white transition-colors"
-                  aria-label="Increase quantity"
-                >
-                  <Plus size={14} />
-                </button>
+          <hr className="border-white/10" />
+
+          {/* Description */}
+          <p className="text-xs md:text-sm text-white/60 font-sans leading-relaxed font-light">
+            {product.description}
+          </p>
+
+          {/* Color Selection Swatches */}
+          {product.colors && product.colors.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex justify-between items-center text-xs font-sans">
+                <span className="text-white/50 uppercase tracking-wider">Color:</span>
+                <span className="text-white font-semibold">{selectedColor?.name}</span>
               </div>
-
-              {/* Add to Cart Button */}
-              <button
-                onClick={handleAddToCart}
-                className="flex-grow bg-white text-black hover:bg-gold font-bold uppercase tracking-wider text-xs py-4 px-6 rounded-sm transition-colors duration-300 flex items-center justify-center gap-2 shadow-xl"
-              >
-                <ShoppingBag size={14} />
-                Add to Bag
-              </button>
-
-              {/* Wishlist Button */}
-              <button
-                onClick={() => toggleWishlist(product)}
-                className={`w-12 h-12 flex items-center justify-center rounded-sm border transition-colors duration-300 ${
-                  isSaved
-                    ? 'border-gold/30 text-gold bg-gold/5'
-                    : 'border-white/10 hover:border-gold hover:text-gold'
-                }`}
-                aria-label={isSaved ? "Remove from wishlist" : "Add to wishlist"}
-              >
-                <Heart size={16} className={isSaved ? "fill-gold text-gold" : ""} />
-              </button>
-            </div>
-
-            {/* Highlights Icons */}
-            <div className="grid grid-cols-3 gap-4 border-t border-white/5 pt-6 mt-2 text-[10px] tracking-widest text-white/40 uppercase">
-              <div className="flex flex-col items-center gap-1 text-center">
-                <Truck size={16} className="text-gold mb-1" />
-                <span>Complimentary Delivery</span>
-              </div>
-              <div className="flex flex-col items-center gap-1 text-center border-x border-white/5">
-                <RotateCcw size={16} className="text-gold mb-1" />
-                <span>30-Day Returns</span>
-              </div>
-              <div className="flex flex-col items-center gap-1 text-center">
-                <Shield size={16} className="text-gold mb-1" />
-                <span>Certified Genuine</span>
+              <div className="flex gap-3">
+                {product.colors.map(col => (
+                  <button
+                    key={col.name}
+                    onClick={() => setSelectedColor(col)}
+                    className={`w-7 h-7 rounded-full border flex items-center justify-center p-0.5 transition-all duration-300 ${
+                      selectedColor?.name === col.name
+                        ? "border-luxury-gold scale-110"
+                        : "border-white/10 hover:border-white/30"
+                    }`}
+                    title={col.name}
+                  >
+                    <span
+                      className="w-full h-full rounded-full border border-black/20"
+                      style={{ backgroundColor: col.hex }}
+                    ></span>
+                  </button>
+                ))}
               </div>
             </div>
+          )}
 
+          {/* Size Selection Buttons */}
+          {product.sizes && product.sizes.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex justify-between items-center text-xs font-sans">
+                <span className="text-white/50 uppercase tracking-wider">Size:</span>
+                <span className="text-white font-semibold">{selectedSize}</span>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {product.sizes.map(sz => (
+                  <button
+                    key={sz}
+                    onClick={() => setSelectedSize(sz)}
+                    className={`border px-4 py-2 text-xs font-sans transition-all duration-200 rounded-sm ${
+                      selectedSize === sz
+                        ? "border-luxury-gold text-luxury-gold bg-luxury-gold/5 font-semibold scale-105"
+                        : "border-white/10 text-white/60 hover:border-white/30"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Inventory status */}
+          <div className="flex items-center gap-2 text-xs font-sans">
+            <span className="text-white/50 uppercase tracking-wider">Status:</span>
+            <span
+              className={`font-semibold ${
+                product.availability === "In Stock" ? "text-green-500" : "text-luxury-gold"
+              }`}
+            >
+              {product.availability}
+            </span>
+          </div>
+
+          {/* Buying & Wishlist Actions */}
+          <div className="flex gap-4 pt-4">
+            <button
+              onClick={handleAddToBag}
+              className="flex-grow py-4 bg-white text-black text-xs font-sans font-bold tracking-widest uppercase hover:bg-luxury-gold transition-colors duration-300 rounded-sm shadow-lg"
+            >
+              Add to Bag
+            </button>
+            <button
+              onClick={() => toggleWishlist(product.id)}
+              className={`px-5 border flex items-center justify-center rounded-sm transition-colors duration-300 ${
+                favorited
+                  ? "border-luxury-gold text-luxury-gold bg-luxury-gold/5"
+                  : "border-white/15 text-white hover:border-white"
+              }`}
+              aria-label="Toggle Wishlist"
+            >
+              <Heart className={`w-5 h-5 ${favorited ? "fill-luxury-gold text-luxury-gold" : ""}`} />
+            </button>
+          </div>
+
+          {/* Value Bullet Points list */}
+          {product.features && (
+            <div className="bg-white/[0.01] border border-white/5 p-4 rounded-sm space-y-3 pt-4 font-sans text-xs text-white/50">
+              {product.features.map((feat, i) => (
+                <div key={i} className="flex gap-2.5 items-start">
+                  <Sparkles className="w-3.5 h-3.5 text-luxury-gold shrink-0 mt-0.5" />
+                  <span>{feat}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Additional details */}
+          <div className="grid grid-cols-2 gap-4 text-center font-sans text-[10px] uppercase tracking-wider text-white/40 pt-4">
+            <div className="border border-white/5 p-3 rounded-sm flex flex-col items-center">
+              <ShieldCheck className="w-4 h-4 text-luxury-gold mb-1" />
+              <span>Cryptographic Auth</span>
+            </div>
+            <div className="border border-white/5 p-3 rounded-sm flex flex-col items-center">
+              <RefreshCw className="w-4 h-4 text-luxury-gold mb-1" />
+              <span>30-Day Exchange</span>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Reviews tab section */}
-        <section className="border-t border-white/5 pt-16 mb-20 text-left">
-          <h3 className="font-serif text-2xl mb-8">Client Reviews</h3>
-          {product.reviews && product.reviews.length > 0 ? (
-            <div className="flex flex-col gap-6">
-              {product.reviews.map((rev) => (
-                <div key={rev.id} className="p-6 bg-charcoal/20 border border-white/5 rounded-md flex gap-4">
-                  {rev.image && (
-                    <img
-                      src={rev.image}
-                      alt={rev.user}
-                      className="w-12 h-12 object-cover object-center rounded-full border border-white/10 hidden sm:block"
-                    />
-                  )}
-                  <div className="flex-grow">
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <h4 className="text-sm font-semibold text-white">{rev.user}</h4>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <div className="flex text-gold">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                              <Star
-                                key={i}
-                                size={10}
-                                className={i < Math.floor(rev.rating) ? "fill-gold text-gold" : "text-white/20"}
-                              />
-                            ))}
-                          </div>
-                          <span className="text-[10px] text-white/40">{rev.date}</span>
-                        </div>
-                      </div>
-                      
-                      {rev.verified && (
-                        <span className="text-[9px] tracking-widest uppercase font-bold text-gold border border-gold/20 px-2 py-0.5 rounded">
-                          Verified Client
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-white/60 leading-relaxed mt-2">{rev.comment}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-white/40">No reviews have been written for this product yet. Be the first to express your thoughts.</p>
-          )}
-        </section>
+      {/* REVIEWS COMPONENT */}
+      <ReviewSection
+        initialReviews={product.reviews || []}
+        rating={product.rating}
+        reviewsCount={product.reviewsCount || product.reviews?.length}
+      />
 
-        {/* Related / Recommended products */}
-        {relatedProducts.length > 0 && (
-          <section className="border-t border-white/5 pt-16">
-            <div className="text-left mb-10">
-              <span className="text-gold tracking-[0.3em] text-[10px] uppercase font-bold">Related Additions</span>
-              <h3 className="font-serif text-2xl md:text-3xl mt-1">Recommended for You</h3>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {relatedProducts.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </section>
-        )}
-
+      {/* RECOMMENDED PRODUCTS SECTION */}
+      <div className="mt-24 border-t border-white/10 pt-16">
+        <div className="flex justify-between items-end mb-10">
+          <div>
+            <span className="text-xs text-luxury-gold uppercase tracking-[0.25em] font-semibold">Recommended</span>
+            <h2 className="text-2xl font-display uppercase tracking-wider mt-2">Related Creations</h2>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          {recommendedProducts.map(prod => (
+            <ProductCard key={prod.id} product={prod} />
+          ))}
+        </div>
       </div>
     </div>
   );
 };
-
-export default ProductDetails;

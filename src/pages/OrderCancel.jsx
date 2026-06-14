@@ -1,227 +1,222 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ShieldCheck, ArrowRight, ShoppingBag } from 'lucide-react';
+import React, { useState } from "react";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import { AlertTriangle, ChevronRight, Check, X, ShieldAlert } from "lucide-react";
+import { useShop } from "../context/ShopContext";
 
-const OrderCancel = () => {
-  const location = useLocation();
+export const OrderCancel = () => {
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { orders, cancelOrder } = useShop();
 
-  // Parse Order ID from URL parameters
-  const getOrderId = () => {
-    const params = new URLSearchParams(location.search);
-    return params.get('orderId') || '';
+  const orderId = searchParams.get("orderId");
+  const order = orders.find(o => o.id === orderId);
+
+  // Cancellation sub-states
+  const [reason, setReason] = useState("fit-issue");
+  const [comments, setComments] = useState("");
+  const [isCancelled, setIsCancelled] = useState(false);
+
+  const handleCancelSubmit = (e) => {
+    e.preventDefault();
+    if (!order) return;
+    
+    // Call cancel order in state provider
+    cancelOrder(order.id, reason);
+    setIsCancelled(true);
   };
 
-  const orderId = getOrderId();
-  const [order, setOrder] = useState(null);
-  const [cancelReason, setCancelReason] = useState('mind');
-  const [otherReasonText, setOtherReasonText] = useState('');
-  const [isCancelled, setIsCancelled] = useState(false);
-  const [refundStatus, setRefundStatus] = useState('processing'); // processing, completed
-
-  useEffect(() => {
-    if (!orderId) return;
-
-    // Load order history to find order
-    const existingHistory = localStorage.getItem('aura_order_history');
-    if (existingHistory) {
-      const history = JSON.parse(existingHistory);
-      const matchedOrder = history.find(h => h.orderId === orderId);
-      if (matchedOrder) {
-        setOrder(matchedOrder);
-        // Check if already cancelled
-        if (matchedOrder.status === 'Cancelled') {
-          setIsCancelled(true);
-          setRefundStatus('completed');
-        }
-      }
-    }
-  }, [orderId]);
-
-  if (!orderId || !order) {
+  if (!order) {
     return (
-      <div className="bg-black text-white min-h-screen pt-32 pb-20 flex flex-col items-center justify-center text-center px-6">
-        <h1 className="font-serif text-3xl mb-4">Invalid Access</h1>
-        <p className="text-white/50 mb-8">Please initiate cancellation from your Profile Dashboard order list.</p>
-        <Link to="/profile" className="bg-white text-black font-semibold text-xs tracking-wider uppercase py-3 px-8 rounded-sm hover:bg-gold transition-colors">
-          Go to Dashboard
+      <div className="pt-32 pb-24 px-6 text-center max-w-7xl mx-auto flex flex-col items-center justify-center min-h-[70vh]">
+        <h2 className="text-2xl font-display uppercase tracking-widest text-white">Order Details Not Found</h2>
+        <p className="text-xs text-white/50 mt-2 font-sans mb-6">We could not retrieve an order matching this identifier for cancellation.</p>
+        <Link to="/profile" className="px-6 py-2.5 bg-white text-black text-xs font-sans tracking-widest uppercase hover:bg-luxury-gold">
+          Return To Dashboard
         </Link>
       </div>
     );
   }
 
-  const handleCancelSubmit = (e) => {
-    e.preventDefault();
-
-    // Update state in localStorage order history
-    const existingHistory = localStorage.getItem('aura_order_history');
-    if (existingHistory) {
-      const history = JSON.parse(existingHistory);
-      const updatedHistory = history.map(h => {
-        if (h.orderId === order.orderId) {
-          return {
-            ...h,
-            status: 'Cancelled',
-            cancellationReason: cancelReason === 'other' ? otherReasonText : cancelReason,
-            refundStatus: 'Initiated'
-          };
-        }
-        return h;
-      });
-
-      localStorage.setItem('aura_order_history', JSON.stringify(updatedHistory));
-      setIsCancelled(true);
-
-      // Simulate instant refund processing
-      setTimeout(() => {
-        setRefundStatus('completed');
-        // Update refund state to completed
-        const finalHistory = updatedHistory.map(h => {
-          if (h.orderId === order.orderId) {
-            return { ...h, refundStatus: 'Refunded' };
-          }
-          return h;
-        });
-        localStorage.setItem('aura_order_history', JSON.stringify(finalHistory));
-      }, 3000);
-    }
-  };
+  // Pre-configured cancellation reasons
+  const reasonsList = [
+    { value: "fit-issue", label: "Sizing or Fit issues" },
+    { value: "change-mind", label: "Changed my mind / Purchased another item" },
+    { value: "delivery-time", label: "Delivery timeline too long" },
+    { value: "pricing", label: "Price dropped / Applied wrong discount code" },
+    { value: "incorrect-item", label: "Ordered incorrect size or color by mistake" }
+  ];
 
   return (
-    <div className="bg-black text-white min-h-screen pt-28 pb-20 px-6">
-      <div className="max-w-xl mx-auto text-left">
-        
-        {/* Header */}
-        <div className="mb-10 border-b border-white/5 pb-6">
-          <span className="text-gold tracking-[0.3em] text-[10px] uppercase font-bold">Atelier cancelation</span>
-          <h1 className="font-serif text-3xl mt-1">Cancel Luxury Order</h1>
-        </div>
-
-        {isCancelled ? (
-          /* Canceled State UI */
-          <div className="glass-panel p-6 rounded-md flex flex-col gap-6 text-center items-center">
-            <div className="w-16 h-16 rounded-full bg-red-950/40 border border-red-900/30 flex items-center justify-center text-red-500 mb-2">
-              <AlertTriangle size={32} />
-            </div>
-
-            <div>
-              <span className="text-red-400 font-mono tracking-widest text-xs uppercase font-bold">Order Cancelled</span>
-              <h2 className="font-serif text-2xl text-white mt-1 mb-2">Order {order.orderId} Voided</h2>
-              <p className="text-xs text-white/50 max-w-sm">
-                Your order cancel authorization has been processed. Funds will be returned to the original payment source.
-              </p>
-            </div>
-
-            {/* Refund Status */}
-            <div className="w-full border-t border-b border-white/5 py-4 my-2 text-xs flex justify-between items-center font-mono">
-              <span className="text-white/40">REFUND STATUS</span>
-              {refundStatus === 'processing' ? (
-                <span className="text-gold animate-pulse flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full bg-gold animate-ping" />
-                  INITIATING TRANSFER (${order.total.toFixed(2)})
-                </span>
-              ) : (
-                <span className="text-green-400 font-bold">
-                  REFUNDED TO ACCOUNT (${order.total.toFixed(2)})
-                </span>
-              )}
-            </div>
-
-            <div className="flex gap-4 w-full">
-              <Link
-                to="/shop"
-                className="bg-white text-black hover:bg-gold hover:text-black font-bold uppercase tracking-wider text-xs py-3.5 rounded-sm flex-grow transition-colors flex items-center justify-center gap-2"
-              >
-                <ShoppingBag size={14} />
-                Continue Shopping
-              </Link>
-              <Link
-                to="/profile"
-                className="bg-transparent border border-white/10 hover:border-white text-white font-bold uppercase tracking-wider text-xs py-3.5 rounded-sm flex-grow transition-colors flex items-center justify-center text-center"
-              >
-                View Profile
-              </Link>
-            </div>
-          </div>
-        ) : (
-          /* Cancellation Request Form */
-          <div className="glass-panel p-6 rounded-md flex flex-col gap-6">
-            <div className="flex items-start gap-4 p-4 border border-red-900/35 bg-red-950/15 rounded-md text-xs text-white/70">
-              <AlertTriangle className="text-red-500 flex-shrink-0 mt-0.5" size={18} />
-              <div>
-                <span className="text-red-400 font-bold block mb-1">Important Notice</span>
-                Cancelling this order is final. If payment was authorized, refunds are processed immediately but may take 2-3 banking cycles to post on credit balances.
-              </div>
-            </div>
-
-            {/* Summary details */}
-            <div className="flex justify-between items-center border-b border-white/5 pb-4 text-xs font-mono">
-              <div>
-                <span className="text-white/40 block">ORDER ID</span>
-                <span className="text-gold font-bold">{order.orderId}</span>
-              </div>
-              <div className="text-right">
-                <span className="text-white/40 block">TOTAL AMOUNT</span>
-                <span className="text-white font-bold">${order.total.toFixed(2)}</span>
-              </div>
-            </div>
-
-            {/* Form */}
-            <form onSubmit={handleCancelSubmit} className="flex flex-col gap-5">
-              <div>
-                <label className="text-[10px] tracking-wider text-white/40 uppercase font-bold block mb-2">Reason for Cancellation</label>
-                <div className="flex flex-col gap-2.5 text-xs">
-                  {[
-                    { id: 'mind', label: 'Changed my mind' },
-                    { id: 'wrong', label: 'Ordered incorrect sizing / colors' },
-                    { id: 'price', label: 'Found better rates elsewhere' },
-                    { id: 'delay', label: 'Atelier delivery time is too long' },
-                    { id: 'other', label: 'Other Reason' }
-                  ].map(reason => (
-                    <label key={reason.id} className="flex items-center gap-2.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="cancelReason"
-                        value={reason.id}
-                        checked={cancelReason === reason.id}
-                        onChange={(e) => setCancelReason(e.target.value)}
-                        className="accent-gold"
-                      />
-                      <span>{reason.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {cancelReason === 'other' && (
-                <div>
-                  <label className="text-[10px] tracking-wider text-white/40 uppercase block mb-1.5" htmlFor="otherReasonText">Provide details</label>
-                  <textarea
-                    id="otherReasonText"
-                    rows="3"
-                    value={otherReasonText}
-                    onChange={(e) => setOtherReasonText(e.target.value)}
-                    className="w-full bg-white/3 border border-white/10 p-3 text-xs text-white focus:outline-none focus:border-gold rounded-sm"
-                    required
-                  />
-                </div>
-              )}
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                className="w-full bg-white text-black hover:bg-gold font-bold uppercase tracking-wider text-xs py-4 rounded-sm transition-colors duration-300 flex items-center justify-center gap-2"
-              >
-                Confirm Cancellation
-                <ArrowRight size={14} />
-              </button>
-            </form>
-          </div>
-        )}
-
+    <div className="pt-28 pb-24 px-6 md:px-12 max-w-3xl mx-auto flex flex-col min-h-screen">
+      
+      {/* Page header */}
+      <div className="border-b border-white/10 pb-6 mb-10 text-center md:text-left">
+        <span className="text-xs text-red-400 uppercase tracking-[0.25em] font-semibold flex items-center justify-center md:justify-start gap-1.5">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          Cancellation Request
+        </span>
+        <h1 className="text-3xl font-display uppercase tracking-widest mt-1 text-white">Cancel Order</h1>
       </div>
+
+      {!isCancelled ? (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+          
+          {/* Left Side Form */}
+          <form onSubmit={handleCancelSubmit} className="md:col-span-7 glass-card border border-white/10 p-6 rounded-sm space-y-6">
+            <h3 className="text-xs uppercase tracking-widest font-semibold text-white font-sans">Submit Request</h3>
+            
+            <div className="flex flex-col font-sans">
+              <label className="text-[10px] uppercase text-white/50 tracking-wider mb-2">Select Primary Reason</label>
+              <select
+                value={reason}
+                onChange={e => setReason(e.target.value)}
+                className="bg-black border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:border-luxury-gold font-sans"
+              >
+                {reasonsList.map(r => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col font-sans">
+              <label className="text-[10px] uppercase text-white/50 tracking-wider mb-2">Additional Comments</label>
+              <textarea
+                rows="4"
+                required
+                placeholder="Explain the cancellation details so our styling and fit team can optimize future capsules..."
+                value={comments}
+                onChange={e => setComments(e.target.value)}
+                className="bg-white/5 border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:border-luxury-gold resize-none"
+              ></textarea>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white text-xs font-sans tracking-widest uppercase font-semibold transition-colors duration-200 rounded-sm flex items-center justify-center gap-1.5"
+            >
+              <X className="w-4 h-4" />
+              Confirm Cancellation
+            </button>
+          </form>
+
+          {/* Right Side Order Summary */}
+          <div className="md:col-span-5 glass-card border border-white/10 p-5 rounded-sm space-y-4">
+            <h4 className="text-[10px] text-luxury-gold uppercase tracking-widest font-semibold font-sans">Order Summary</h4>
+            <div className="text-xs font-sans space-y-1">
+              <div className="flex justify-between">
+                <span className="text-white/50">Order ID:</span>
+                <span className="text-white uppercase font-medium">{order.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Placed:</span>
+                <span className="text-white">{order.date}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Total Value:</span>
+                <span className="text-luxury-gold font-semibold">${order.total}</span>
+              </div>
+            </div>
+            
+            <hr className="border-white/5" />
+
+            <div className="space-y-3">
+              {order.items.map((item, idx) => (
+                <div key={idx} className="flex gap-2.5 text-xs items-center">
+                  <img
+                    src={item.product.images[0]}
+                    alt={item.product.name}
+                    className="w-8 h-10 object-cover border border-white/10 rounded-sm shrink-0"
+                  />
+                  <div className="truncate">
+                    <span className="text-white font-medium block truncate">{item.product.name}</span>
+                    <span className="text-[9px] text-white/40 uppercase font-sans">
+                      {item.size} | {item.color}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Cancellation Success with Refund Stepper Timeline */
+        <div className="glass-card border border-white/10 p-6 md:p-8 rounded-sm space-y-8 shadow-2xl">
+          <div className="flex items-center gap-4 text-green-500 bg-green-500/10 border border-green-500/20 p-4 rounded-sm">
+            <Check className="w-6 h-6 shrink-0" />
+            <div>
+              <h3 className="text-sm font-semibold uppercase tracking-wider">Cancellation Logged</h3>
+              <p className="text-xs text-green-400/80 font-sans mt-0.5">Order {order.id} has been voided. Refund has been initiated.</p>
+            </div>
+          </div>
+
+          {/* Refund Stepper */}
+          <div className="space-y-6 pt-4 font-sans">
+            <h4 className="text-xs text-luxury-gold uppercase tracking-widest font-semibold">Simulated Refund Progress</h4>
+            
+            <div className="relative border-l-2 border-luxury-gold pl-6 ml-2.5 space-y-8">
+              
+              {/* Step 1 */}
+              <div className="relative">
+                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-luxury-gold border-2 border-black flex items-center justify-center shadow-md">
+                  <Check className="w-2.5 h-2.5 text-black" />
+                </div>
+                <div className="text-xs">
+                  <h5 className="text-white font-semibold uppercase">Cancellation Verified</h5>
+                  <p className="text-white/40 text-[10px] mt-0.5">Logged on {new Date().toLocaleDateString("en-US")}</p>
+                </div>
+              </div>
+
+              {/* Step 2 */}
+              <div className="relative">
+                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-luxury-gold border-2 border-black flex items-center justify-center shadow-md">
+                  <Check className="w-2.5 h-2.5 text-black" />
+                </div>
+                <div className="text-xs">
+                  <h5 className="text-white font-semibold uppercase">Refund Transferred from Vault</h5>
+                  <p className="text-white/40 text-[10px] mt-0.5">Atelier merchant processed transfer details.</p>
+                </div>
+              </div>
+
+              {/* Step 3 */}
+              <div className="relative">
+                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-luxury-gold border-2 border-black flex items-center justify-center shadow-md">
+                  <Check className="w-2.5 h-2.5 text-black" />
+                </div>
+                <div className="text-xs">
+                  <h5 className="text-white font-semibold uppercase">Funds Transferring (In Progress)</h5>
+                  <p className="text-white/40 text-[10px] mt-0.5">Communicating with your card institution or UPI provider (estimated 2-5 hours).</p>
+                </div>
+              </div>
+
+              {/* Step 4 */}
+              <div className="relative opacity-40">
+                <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-white/20 border-2 border-black"></div>
+                <div className="text-xs">
+                  <h5 className="text-white font-semibold uppercase">Refund Settled</h5>
+                  <p className="text-white/40 text-[10px] mt-0.5">Completed credit appearing on your statement.</p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-4 pt-4 justify-center">
+            <Link
+              to="/shop"
+              className="px-8 py-3.5 bg-white text-black text-xs font-sans font-bold tracking-widest uppercase hover:bg-luxury-gold rounded-sm transition-colors text-center"
+            >
+              Continue Shopping
+            </Link>
+            <Link
+              to="/profile"
+              className="px-8 py-3.5 border border-white/20 text-white text-xs font-sans font-bold tracking-widest uppercase hover:border-white rounded-sm transition-colors text-center"
+            >
+              Return to Profile
+            </Link>
+          </div>
+
+        </div>
+      )}
     </div>
   );
 };
-
-export default OrderCancel;
